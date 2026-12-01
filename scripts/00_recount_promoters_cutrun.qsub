@@ -1,0 +1,43 @@
+#!/bin/bash -l
+# Recount CUT&RUN reads in protein-coding promoters (TSS +/- 2.5 kb) WITH featureCounts -O.
+#
+# Why: the first promoter count (Differential/scripts/signal_counts.qsub) ran featureCounts without -O.
+# By default featureCounts does not count a read that overlaps two features, and 4,715 of the 19,850
+# promoters overlap another promoter (bidirectional / close genes, incl. 14 HOX genes). Those promoters
+# were under-counted (784 got 0 reads in every library). With -O a read is counted in every promoter it
+# overlaps, which is what we want for "signal at this promoter".
+#
+# Output: Signal/counts_promoters_O.txt (+ .summary). Nothing else is overwritten.
+# Run on SCC:  qsub 00_recount_promoters_cutrun.qsub     (~10-20 min)
+#$ -P crem-bioinfo
+#$ -N promoters_O
+#$ -l h_rt=02:00:00
+#$ -pe omp 8
+#$ -l mem_per_core=4G
+#$ -j y
+
+module load subread          # featureCounts
+set -eo pipefail
+export LC_ALL=C
+
+base="/restricted/projectnb/crem-bioinfo/project_workspace/26_11_02_Sandeep"
+out="$base/Signal"
+prom="$base/Overlap/beds/promoters_pc.bed"
+CELLS=(Mesoderm mesPericyte ncPericyte)      # add NeuralCrest when its new data are in
+bam () { echo "$base/${1}ptWTC11pt${2}/${1}ptWTC11pt${2}.sorted.markdup.filtered.bam"; }
+
+B=()
+for m in H3K4me3 H3K27me3 IgG; do for c in "${CELLS[@]}"; do
+  f=$(bam $c $m); [[ -f $f ]] || { echo "Missing BAM: $f"; exit 1; }; B+=("$f")
+done; done
+[[ -f $prom ]] || { echo "Missing $prom"; exit 1; }
+
+fc_ver=$(featureCounts -v 2>&1 | grep -o 'v[0-9.]*' | tr -d v | head -1)
+if [[ $(printf '%s\n2.0.2\n' "$fc_ver" | sort -V | head -1) == 2.0.2 ]]; then PE="-p --countReadPairs"; else PE="-p"; fi
+
+mkdir -p "$out/tmp"
+awk 'BEGIN{OFS="\t"; print "GeneID","Chr","Start","End","Strand"}{print $4,$1,$2+1,$3,"+"}' "$prom" > "$out/tmp/promoters.saf"
+featureCounts -T ${NSLOTS:-1} $PE -O -F SAF -a "$out/tmp/promoters.saf" -o "$out/counts_promoters_O.txt" "${B[@]}"
+
+echo "Promoters with 0 reads in all libraries (was 784 without -O):"
+awk 'NR>2{s=0; for(i=7;i<=NF;i++) s+=$i; if(s==0) n++} END{print n+0}' "$out/counts_promoters_O.txt"

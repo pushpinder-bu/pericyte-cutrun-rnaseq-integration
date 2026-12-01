@@ -1,0 +1,51 @@
+#!/bin/bash -l
+# Validation run of cutrun-histone v1.1.1 on the 12 WT CUT&RUN samples (4 cell types x H3K27me3 / H3K4me3 / IgG).
+# Settings match the earlier stand-alone analysis (MACS2 -g hs, no blacklist), so outputs can be compared with it
+# (compare_validation.py). Also draws the locus plots made for Sandeep, now from the pipeline itself.
+#
+# Before submitting, on a LOGIN node (compute nodes may have no internet):
+#   module load nextflow && nextflow pull pushpinder-bu/cutrun-histone -r v1.1.1
+#   ls /restricted/projectnb/crem-bioinfo/reference_data/REFERENCES/GRCh38/MANE/MANE.GRCh38.v1.5.summary.txt.gz
+# Then, from an empty working folder (results go there), e.g. $BASE/Pipeline_v1.1.1:
+#   qsub ~/pericyte-cutrun-rnaseq-integration/pipeline_run/run_validation.qsub
+#$ -P crem-bioinfo
+#$ -N nf_v111_val
+#$ -l h_rt=72:00:00
+#$ -pe omp 1
+#$ -j y
+#$ -cwd
+set -euo pipefail
+REPO=${REPO:-$HOME/pericyte-cutrun-rnaseq-integration}   # where this repository is cloned (or: qsub -v REPO=/path ...)
+
+BASE=/restricted/projectnb/crem-bioinfo/project_workspace/26_11_02_Sandeep
+FQ=/restricted/projectnb/crem-transfer/Sandeep_Datashare/261020_SS14577_fastq
+VERSION=v1.1.1
+
+# ---- 1. samplesheet from the FASTQ folder ----
+# e.g. 20261020_MesodermptWTC11ptH3K27me3_SS14577_S15_L002_R1_001.fastq.gz -> sample MesodermptWTC11ptH3K27me3,
+#      cell_type Mesoderm, mark H3K27me3. FASTQs of one sample from several runs/lanes become several rows (merged).
+echo "sample,cell_type,mark,fastq_1,fastq_2" > samplesheet.csv
+for r1 in $(ls "$FQ"/*_R1_001.fastq.gz | sort); do
+    r2=${r1/_R1_001.fastq.gz/_R2_001.fastq.gz}
+    s=$(basename "$r1"); s=${s#*_}; s=${s%%_SS14577*}
+    echo "$s,${s%%ptWTC11pt*},${s##*ptWTC11pt},$r1,$r2"
+done >> samplesheet.csv
+echo "Samplesheet: $(($(wc -l < samplesheet.csv) - 1)) rows"; cat samplesheet.csv
+
+# ---- 2. RNA table for the locus plots: columns renamed to the CUT&RUN cell-type names ----
+sed '1s/\tmesPC_/\tmesPericyte_/g; 1s/\tncPC_/\tncPericyte_/g' "$BASE/RNA_Seq/DE/logCPM_TMM_WT.tsv" > rna_for_locus_plots.tsv
+
+# ---- 3. pipeline ----
+export SINGULARITY_TMPDIR=/restricted/projectnb/crem-bioinfo/$USER/singularity_tmp
+mkdir -p "$SINGULARITY_TMPDIR"
+module load nextflow
+nextflow run pushpinder-bu/cutrun-histone -r $VERSION -profile scc,singularity \
+    --input samplesheet.csv --outdir results \
+    --macs2_gsize hs \
+    --locus_regions "$REPO/scripts/locus_regions.txt" \
+    --locus_rna rna_for_locus_plots.tsv --locus_rna_log2 true \
+    -resume
+
+# ---- 4. compare with the earlier analysis ----
+module load python3
+python3 "$REPO/pipeline_run/compare_validation.py" "$BASE" results | tee validation_report.txt

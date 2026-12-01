@@ -1,0 +1,107 @@
+#!/bin/bash -l
+# Build MANE-based promoters (TSS +/- 2.5 kb) and redo the CUT&RUN promoter calls and counts on them.
+#
+# Why: the first promoters used the GTF *gene* start, which is the most upstream TSS of any transcript
+# (often a rare long isoform), so for some genes (e.g. CTNNB1, NCL) the window misses the real TSS.
+# The pipeline GTF (Ensembl 92, GRCh38.p12) has no MANE/canonical tags, so the MANE Select TSS is taken
+# from NCBI's MANE summary file and matched by Ensembl gene ID. Protein-coding genes without a MANE Select
+# transcript keep the GTF gene start (column 'tss_source' says which was used).
+#
+# Outputs (new files only, nothing is overwritten):
+#   Overlap/beds/promoters_mane.bed           chr, start, end, gene_id, gene_name, strand, tss_source
+#   Overlap/H3K4me3_genes_matrix_mane.tsv     gene_id, gene_name, 0/1 per cell type (peak overlaps promoter)
+#   Overlap/H3K27me3_genes_matrix_mane.tsv    same, H3K27me3 domains
+#   Signal/counts_promoters_mane_O.txt        featureCounts -O on the new promoters (H3K4me3, H3K27me3, IgG)
+#   Overlap/promoters_mane_report.txt         how many genes moved and by how much
+# Run on SCC:  qsub 00b_mane_promoters_cutrun.qsub     (~20 min)
+#$ -P crem-bioinfo
+#$ -N mane_prom
+#$ -l h_rt=02:00:00
+#$ -pe omp 8
+#$ -l mem_per_core=4G
+#$ -j y
+
+module load bedtools
+module load subread
+set -eo pipefail
+export LC_ALL=C
+
+base="/restricted/projectnb/crem-bioinfo/project_workspace/26_11_02_Sandeep"
+gtf="/restricted/projectnb/crem-bioinfo/reference_data/REFERENCES/GRCh38/bwa/withChr/chr.gtf"
+ov="$base/Overlap"; sig="$base/Signal"
+CELLS=(Mesoderm mesPericyte ncPericyte NeuralCrest)     # calls for all 4 (peaks exist); counts below use 3
+COUNT_CELLS=(Mesoderm mesPericyte ncPericyte)
+MAIN='^chr([0-9]+|X|Y)\t'
+FLANK=2500
+bam () { echo "$base/${1}ptWTC11pt${2}/${1}ptWTC11pt${2}.sorted.markdup.filtered.bam"; }
+mkdir -p "$ov/mane_tmp"; cd "$ov/mane_tmp"
+
+# ---- 1. MANE summary (NCBI) ----
+# Uses a copy already in RNA_Seq/ (compute nodes may have no internet); otherwise tries to download it.
+# Manual download: https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/current/  (MANE.GRCh38.v*.summary.txt.gz)
+if ! ls MANE.GRCh38.v*.summary.txt.gz >/dev/null 2>&1; then
+  if ls "$base"/RNA_Seq/MANE.GRCh38.v*.summary.txt.gz >/dev/null 2>&1; then
+    cp "$base"/RNA_Seq/MANE.GRCh38.v*.summary.txt.gz .
+  else
+    wget -q -r -nd -np -A 'MANE.GRCh38.v*.summary.txt.gz' https://ftp.ncbi.nlm.nih.gov/refseq/MANE/MANE_human/current/ || true
+  fi
+fi
+ls MANE.GRCh38.v*.summary.txt.gz >/dev/null 2>&1 || { echo "No MANE summary file: put MANE.GRCh38.v*.summary.txt.gz in $base/RNA_Seq/"; exit 1; }
+mane=$(ls MANE.GRCh38.v*.summary.txt.gz | sort -V | tail -1)
+echo "MANE file: $mane"
+# columns: by header name, so the script survives column re-ordering between releases
+zcat "$mane" | awk -F'\t' 'NR==1{for(i=1;i<=NF;i++){h=$i; sub(/^#/,"",h); c[h]=i}; next}
+  $c["MANE_status"]=="MANE Select"{
+    g=$c["Ensembl_Gene"]; sub(/\.[0-9]+$/,"",g)
+    chr=$c["GRCh38_chr"]; if(chr !~ /^NC_/) next          # skip patch/alt scaffolds (NW_, NT_)
+    n=chr; sub(/^NC_0+/,"",n); sub(/\..*$/,"",n)
+    if(n==23) n="X"; else if(n==24) n="Y"; else if(n==12920) next
+    tss = ($c["chr_strand"]=="+") ? $c["chr_start"] : $c["chr_end"]
+    print g"\tchr"n"\t"tss"\t"$c["chr_strand"]"\t"$c["Ensembl_nuc"] }' | sort -k1,1 > mane_tss.tsv
+echo "MANE Select transcripts: $(wc -l < mane_tss.tsv)"
+
+# ---- 2. protein-coding genes from the pipeline GTF (gene start = old TSS) ----
+awk -F'\t' -v OFS='\t' '$3=="gene" && ($9 ~ /gene_biotype "protein_coding"/ || $9 ~ /gene_type "protein_coding"/){
+    match($9,/gene_id "[^"]+"/);   id=substr($9,RSTART+9,RLENGTH-10); sub(/\.[0-9]+$/,"",id)
+    nm=id; if(match($9,/gene_name "[^"]+"/)) nm=substr($9,RSTART+11,RLENGTH-12)
+    tss=($7=="+")?$4:$5; print id,$1,tss,$7,nm }' "$gtf" | grep -P "^\S+\t(chr)?([0-9]+|X|Y)\t" \
+  | awk -F'\t' -v OFS='\t' '{if($2!~/^chr/) $2="chr"$2; print}' | sort -k1,1 > gtf_genes.tsv
+echo "Protein-coding genes in GTF (main chromosomes): $(wc -l < gtf_genes.tsv)"
+
+# ---- 3. new promoters: MANE TSS if available (same chromosome), else GTF gene start ----
+join -t $'\t' -a 1 -e NA -o 1.1,1.2,1.3,1.4,1.5,2.2,2.3,2.4 gtf_genes.tsv mane_tss.tsv | \
+awk -F'\t' -v OFS='\t' -v f=$FLANK '{
+    if($6!="NA" && $6==$2){ tss=$7; strand=$8; src="MANE_Select" } else { tss=$3; strand=$4; src="gene_start" }
+    s=tss-1-f; if(s<0)s=0
+    print $2,s,tss-1+f,$1,$5,strand,src,($3>tss?$3-tss:tss-$3) }' | sort -k1,1 -k2,2n > promoters_mane_full.tsv
+cut -f1-7 promoters_mane_full.tsv > "$ov/beds/promoters_mane.bed"
+
+{ echo "Promoters (TSS +/- $FLANK bp), protein-coding genes: $(wc -l < promoters_mane_full.tsv)"
+  awk -F'\t' '{n[$7]++} END{for(k in n) print "  TSS from " k ": " n[k]}' promoters_mane_full.tsv
+  awk -F'\t' '$7=="MANE_Select"{m++; if($8==0) same++; else if($8<=2500) small++; else big++}
+    END{printf "  MANE TSS = gene start: %d; moved <= 2.5 kb: %d; moved > 2.5 kb (old window missed it): %d\n", same, small, big}' promoters_mane_full.tsv
+  awk -F'\t' '$8>2500{print "    "$5" moved "$8" bp"}' promoters_mane_full.tsv | grep -wE "CTNNB1|NCL|LDHB|GNAS|AHCY" || true
+} | tee "$ov/promoters_mane_report.txt"
+
+# ---- 4. promoter calls per cell type (same peak/domain files as the original overlap step) ----
+for mark in H3K4me3 H3K27me3; do
+  hdr="gene_id\tgene_name"; for g in "${CELLS[@]}"; do hdr="$hdr\t$g"; done
+  cut -f4,5 "$ov/beds/promoters_mane.bed" | sort -u -k1,1 > ids.tsv; cp ids.tsv mat.tsv
+  for g in "${CELLS[@]}"; do
+    if [[ $mark == H3K4me3 ]]; then pk="$ov/beds/K4_$g.bed"; else pk="$ov/beds/K27_domains_$g.bed"; fi
+    [[ -f $pk ]] || { echo "Missing $pk"; exit 1; }
+    bedtools intersect -u -a <(cut -f1-4 "$ov/beds/promoters_mane.bed") -b "$pk" | cut -f4 | sort -u > hit.txt
+    awk -F'\t' -v OFS='\t' 'NR==FNR{h[$1]=1; next}{print $0, ($1 in h)?1:0}' hit.txt mat.tsv > m2 && mv m2 mat.tsv
+  done
+  { echo -e "$hdr"; cat mat.tsv; } > "$ov/${mark}_genes_matrix_mane.tsv"
+  echo "$mark promoters marked per cell type:"; awk -F'\t' 'NR>1{for(i=3;i<=NF;i++) s[i]+=$i} NR==1{for(i=3;i<=NF;i++) n[i]=$i} END{for(i=3;i in s;i++) print "  "n[i]": "s[i]}' "$ov/${mark}_genes_matrix_mane.tsv"
+done
+
+# ---- 5. promoter read counts with -O ----
+B=(); for m in H3K4me3 H3K27me3 IgG; do for c in "${COUNT_CELLS[@]}"; do
+  f=$(bam $c $m); [[ -f $f ]] || { echo "Missing BAM: $f"; exit 1; }; B+=("$f"); done; done
+fc_ver=$(featureCounts -v 2>&1 | grep -o 'v[0-9.]*' | tr -d v | head -1)
+if [[ $(printf '%s\n2.0.2\n' "$fc_ver" | sort -V | head -1) == 2.0.2 ]]; then PE="-p --countReadPairs"; else PE="-p"; fi
+awk 'BEGIN{OFS="\t"; print "GeneID","Chr","Start","End","Strand"}{print $4,$1,$2+1,$3,"+"}' "$ov/beds/promoters_mane.bed" > promoters_mane.saf
+featureCounts -T ${NSLOTS:-1} $PE -O -F SAF -a promoters_mane.saf -o "$sig/counts_promoters_mane_O.txt" "${B[@]}"
+echo "Done."

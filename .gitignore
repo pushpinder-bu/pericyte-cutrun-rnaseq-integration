@@ -1,0 +1,18 @@
+# No data or results in this repository (unpublished; see README "Data")
+*.fastq.gz
+*.bam
+*.bai
+*.bw
+*.bigWig
+*.tsv
+*.csv
+*.xlsx
+*.gz
+*.zip
+*.png
+*.pdf
+results*/
+work/
+.nextflow*
+# keep the small text inputs that belong to the code
+!scripts/locus_regions.txt

@@ -1,0 +1,19 @@
+# Software for the analysis scripts (R steps 01-05, Python steps 06-07)
+#   mamba env create -f environment.yml && conda activate pericyte-integration
+name: pericyte-integration
+channels: [conda-forge, bioconda]
+dependencies:
+  - r-base=4.4
+  - bioconductor-edger
+  - bioconductor-fgsea
+  - r-msigdbr=7.5.1          # MSigDB 7.5.1, the version used for all enrichment
+  - r-ggplot2
+  - r-ggrepel
+  - r-pheatmap
+  - r-data.table
+  - python>=3.8
+  - pandas
+  - openpyxl
+  - numpy
+  - matplotlib
+  - pybigwig

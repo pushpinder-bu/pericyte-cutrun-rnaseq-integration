@@ -1,0 +1,21 @@
+# Regions for 07_locus_plots.py. One per line: chr:start-end | GENE | regex:<pattern>; optional label after a TAB.
+# GENE and regex regions are padded by --flank (default 20 kb).
+# HOX clusters (chromatin + RNA differ between mesPC and ncPC)
+regex:^HOXA[0-9]+$	HOXA_cluster
+regex:^HOXB[0-9]+$	HOXB_cluster
+regex:^HOXC[0-9]+$	HOXC_cluster
+regex:^HOXD[0-9]+$	HOXD_cluster
+# higher in ncPC, H3K4me3 gained / H3K27me3 lost vs mesPC (neural crest genes, chromatin-supported)
+TFAP2A	TFAP2A_ncPC_up
+PAX3	PAX3_ncPC_up
+# Mesoderm bivalent -> repressed in mesPC, active in ncPC
+APLN	APLN_divergent_bivalent
+# Mesoderm -> mesPC: switched off with H3K27me3 gain
+TBXT	TBXT_off_in_pericytes
+# Mesoderm -> mesPC: switched on with H3K4me3 gain
+GREM1	GREM1_on_in_mesPC
+TCF21	TCF21_on_in_mesPC
+# Mesoderm bivalent -> active in mesPC
+FOXC2	FOXC2_bivalent_to_active
+# DE without promoter mark change (proliferation; higher in mesPC than ncPC)
+MKI67	MKI67_no_promoter_change
