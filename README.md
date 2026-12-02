@@ -37,6 +37,9 @@ RNA-seq counts (provider, featureCounts) ──► 01 QC ──► 02 promoter s
 | 05 | `scripts/05_bivalent_resolution.R` | fate of Mesoderm-bivalent promoters in mesPC and ncPC, with expression change and enrichment | `Bivalent_resolution/` |
 | 06 | `scripts/06_make_share_folder.py` | collects 01-05 into Excel workbooks (README sheet each) and numbered figures | `Results_for_Sandeep_<date>/` |
 | 08 | `scripts/08_promoter_state_gene_lists.R` + `08b_build_differential_workbook.py` | CUT&RUN gene lists by promoter state, every gene in one list (bivalent genes on their own sheets), enrichment; builds `Differential_peaks_pericytes_v2.xlsx` | `Differential/` |
+| 09a | `scripts/09a_motifs_homer.qsub` | HOMER known + de novo motifs: all H3K4me3 / H3K27me3 regions per cell type vs genome, and cell-type-specific vs shared regions (ncPC vs mesPC, Mesoderm vs mesPC, both directions) | `Motifs/` |
+| 09b | `scripts/09b_tf_activity.R` | TF activity from target-gene expression (decoupleR ulm, DoRothEA A-C) for both comparisons and per sample; TF expression, DE and promoter state | `TF_activity/` |
+| 10 | `scripts/10_tf_integration.py` | maps motifs to TF genes and combines motif enrichment with TF expression, DE, activity and promoter chromatin; candidate TF tiers; workbook + figures | `TF_motifs/` |
 | 07 | `scripts/07_locus_plots.py` + `scripts/locus_regions.txt` | browser-style locus figures (CUT&RUN tracks + RNA) | `Locus_plots/` |
 
 `02b_compare_promoter_definitions.R` compares promoter states between gene-start and MANE promoters.
@@ -65,6 +68,7 @@ Each `scc/run_*.sh` has `BASE` (project folder) at the top and finds the scripts
   Ensembl 92 GTF); the GTF gene start missed the main TSS of 2,560 genes by > 2.5 kb.
 - **Chromatin:** one CUT&RUN sample per cell type and mark, so chromatin calls are descriptive (peak presence and
   normalised signal change); statistics come from the RNA-seq replicates.
+- **TFs:** motifs from histone-mark regions suggest TF families, not binding; DoRothEA regulons (Garcia-Alonso et al. 2019) used for activity. 09b reads `dorothea_hs.rda` (from the dorothea Bioconductor package, `data/dorothea_hs.rda`; not included here).
 - **Gene sets:** MSigDB 7.5.1 (Hallmark, GO BP, Reactome) via msigdbr, by Ensembl ID.
 
 ## Citation

@@ -24,4 +24,13 @@
 - **pyBigWig / deepTools** (bigWig reading)
   Ramírez F, Ryan DP, Grüning B, et al. deepTools2: a next generation web server for deep-sequencing data analysis. *Nucleic Acids Res.* 2016;44(W1):W160-W165. doi:10.1093/nar/gkw257
 
+- **HOMER** (motif enrichment)
+  Heinz S, Benner C, Spann N, et al. Simple combinations of lineage-determining transcription factors prime cis-regulatory elements required for macrophage and B cell identities. *Mol Cell.* 2010;38(4):576-589. doi:10.1016/j.molcel.2010.05.004
+
+- **decoupleR** (TF activity)
+  Badia-i-Mompel P, Vélez Santiago J, Braunger J, et al. decoupleR: ensemble of computational methods to infer biological activities from omics data. *Bioinform Adv.* 2022;2(1):vbac016. doi:10.1093/bioadv/vbac016
+
+- **DoRothEA** (TF regulons)
+  Garcia-Alonso L, Holland CH, Ibrahim MM, Turei D, Saez-Rodriguez J. Benchmark and integration of resources for the estimation of human transcription factor activities. *Genome Res.* 2019;29(8):1363-1375. doi:10.1101/gr.240663.118
+
 - **ggplot2, pheatmap, matplotlib, pandas, openpyxl** (figures and tables)

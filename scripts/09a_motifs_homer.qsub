@@ -1,0 +1,88 @@
+#!/bin/bash -l
+# TF motif enrichment (HOMER) in CUT&RUN H3K4me3 and H3K27me3 peaks. Array job, one HOMER run per task (14 tasks).
+#
+#  Tasks 1-6   per cell type and mark, vs a GC-matched genomic background (known motifs):
+#              Mesoderm / mesPericyte / ncPericyte  x  H3K4me3 / H3K27me3
+#  Tasks 7-14  differential, known + de novo motifs: peaks of A not overlapping any B peak ("A_specific")
+#              vs the peaks shared by A and B (background), and the reverse, for
+#              ncPericyte vs mesPericyte and Mesoderm vs mesPericyte, H3K4me3 and H3K27me3
+#
+#  Regions: H3K4me3 = MACS2 narrowPeak summit +/- 100 bp (200 bp); H3K27me3 = MACS2 broadPeak centre +/- 500 bp
+#           (broad domains are too wide for motif analysis; a fixed window around each broad peak is used).
+#           Main chromosomes only.
+#  Output:  Motifs/<run>/knownResults.txt (+ homerResults/ for de novo) ; Motifs/regions/*.bed
+#
+#  Run from the project folder:  qsub RNA_Seq/scripts/09a_motifs_homer.qsub     (about 2-8 h per task)
+#$ -P crem-bioinfo
+#$ -N SSmotifs
+#$ -t 1-14
+#$ -pe omp 8
+#$ -l mem_per_core=4G
+#$ -l h_rt=24:00:00
+#$ -j y
+
+module load homer
+module load bedtools
+set -eo pipefail
+export LC_ALL=C
+
+base="/restricted/projectnb/crem-bioinfo/project_workspace/26_11_02_Sandeep"
+P="$base/Peaks"
+OUT="$base/Motifs"
+# HOMER genome: 'hg38' if the HOMER hg38 package is installed, otherwise a FASTA file of the genome used for alignment
+GENOME="${GENOME:-hg38}"
+PRE="${TMPDIR:-$OUT/preparsed}/homer_preparsed_${SGE_TASK_ID}"   # per task, so array tasks do not write the same files
+mkdir -p "$OUT/regions" "$PRE"
+MAIN='^chr([0-9]+|X|Y)\t'
+
+usage=$(findMotifsGenome.pl 2>&1 || true)
+if [[ "$GENOME" == "hg38" ]] && ! grep -qw hg38 <<< "$usage"; then
+  echo "HOMER genome hg38 is not installed in this HOMER module."
+  echo "Rerun with the genome FASTA, e.g.:  qsub -v GENOME=/path/to/GRCh38_withChr.fa RNA_Seq/scripts/09a_motifs_homer.qsub"
+  exit 1
+fi
+
+s () { echo "${1}ptWTC11pt${2}"; }
+k4 () {  # summit +/- 100 bp
+  f="$P/$(s $1 H3K4me3)/macs2_narrow/$(s $1 H3K4me3)_peaks.narrowPeak"; [[ -f $f ]] || { echo "Missing $f"; exit 1; }
+  awk 'BEGIN{OFS="\t"}{c=$2+$10; print $1, (c>100?c-100:0), c+100, "'$1'_K4_"NR, ".", "+"}' "$f" | grep -P "$MAIN" | sort -k1,1 -k2,2n
+}
+k27 () { # broad peak centre +/- 500 bp
+  f="$P/$(s $1 H3K27me3)/macs2_broad/$(s $1 H3K27me3)_peaks.broadPeak"; [[ -f $f ]] || { echo "Missing $f"; exit 1; }
+  awk 'BEGIN{OFS="\t"}{c=int(($2+$3)/2); print $1, (c>500?c-500:0), c+500, "'$1'_K27_"NR, ".", "+"}' "$f" | grep -P "$MAIN" | sort -k1,1 -k2,2n
+}
+# full peaks (for "overlaps any peak of the other cell type")
+fullpk () {
+  if [[ $2 == H3K4me3 ]]; then f="$P/$(s $1 H3K4me3)/macs2_narrow/$(s $1 H3K4me3)_peaks.narrowPeak"
+  else f="$P/$(s $1 H3K27me3)/macs2_broad/$(s $1 H3K27me3)_peaks.broadPeak"; fi
+  cut -f1-3 "$f" | grep -P "$MAIN" | sort -k1,1 -k2,2n
+}
+
+TASKS=( "genome Mesoderm H3K4me3" "genome mesPericyte H3K4me3" "genome ncPericyte H3K4me3"
+        "genome Mesoderm H3K27me3" "genome mesPericyte H3K27me3" "genome ncPericyte H3K27me3"
+        "diff ncPericyte mesPericyte H3K4me3"  "diff mesPericyte ncPericyte H3K4me3"
+        "diff ncPericyte mesPericyte H3K27me3" "diff mesPericyte ncPericyte H3K27me3"
+        "diff Mesoderm mesPericyte H3K4me3"    "diff mesPericyte Mesoderm H3K4me3"
+        "diff Mesoderm mesPericyte H3K27me3"   "diff mesPericyte Mesoderm H3K27me3" )
+read -r kind A B M <<< "${TASKS[$((SGE_TASK_ID-1))]}"
+[[ $kind == genome ]] && { M=$B; B=""; }
+size=$([[ $M == H3K4me3 ]] && echo 200 || echo 1000)
+win () { if [[ $2 == H3K4me3 ]]; then k4 $1; else k27 $1; fi; }
+echo "Task $SGE_TASK_ID: $kind $A ${B:+vs $B} $M  (window $size bp, genome $GENOME)"; date
+
+if [[ $kind == genome ]]; then
+  run="genome_${A}_${M}"; win $A $M > "$OUT/regions/${run}.bed"
+  echo "regions: $(wc -l < "$OUT/regions/${run}.bed")"
+  findMotifsGenome.pl "$OUT/regions/${run}.bed" "$GENOME" "$OUT/$run" -size given -p $NSLOTS -nomotif \
+      -preparsedDir "$PRE"
+else
+  run="diff_${A}_specific_vs_${B}_${M}"
+  win $A $M > "$OUT/regions/${run}.all.bed"
+  fullpk $B $M > "$OUT/regions/${run}.otherpeaks.bed"
+  bedtools intersect -v -a "$OUT/regions/${run}.all.bed" -b "$OUT/regions/${run}.otherpeaks.bed" > "$OUT/regions/${run}.target.bed"
+  bedtools intersect -u -a "$OUT/regions/${run}.all.bed" -b "$OUT/regions/${run}.otherpeaks.bed" > "$OUT/regions/${run}.background.bed"
+  echo "target (${A}-specific): $(wc -l < "$OUT/regions/${run}.target.bed")   background (shared): $(wc -l < "$OUT/regions/${run}.background.bed")"
+  findMotifsGenome.pl "$OUT/regions/${run}.target.bed" "$GENOME" "$OUT/$run" -size given -p $NSLOTS \
+      -bg "$OUT/regions/${run}.background.bed" -len 8,10,12 -S 15 -preparsedDir "$PRE"
+fi
+date; echo "done: $OUT/$run"
