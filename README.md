@@ -36,6 +36,7 @@ RNA-seq counts (provider, featureCounts) ──► 01 QC ──► 02 promoter s
 | 04 | `scripts/04_integration.R` | promoter signal comparison (MAnorm-like) on MANE promoters; each DEG classed as chromatin-supported / bivalent / opposite / mixed / no promoter change; enrichment per class | `Integration/` |
 | 05 | `scripts/05_bivalent_resolution.R` | fate of Mesoderm-bivalent promoters in mesPC and ncPC, with expression change and enrichment | `Bivalent_resolution/` |
 | 06 | `scripts/06_make_share_folder.py` | collects 01-05 into Excel workbooks (README sheet each) and numbered figures | `Results_for_Sandeep_<date>/` |
+| 08 | `scripts/08_promoter_state_gene_lists.R` + `08b_build_differential_workbook.py` | CUT&RUN gene lists by promoter state, every gene in one list (bivalent genes on their own sheets), enrichment; builds `Differential_peaks_pericytes_v2.xlsx` | `Differential/` |
 | 07 | `scripts/07_locus_plots.py` + `scripts/locus_regions.txt` | browser-style locus figures (CUT&RUN tracks + RNA) | `Locus_plots/` |
 
 `02b_compare_promoter_definitions.R` compares promoter states between gene-start and MANE promoters.
