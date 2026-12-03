@@ -1,0 +1,14 @@
+# Regions for 07_locus_plots.py: TFs from the motif analysis (10_tf_integration.py).
+# IRF: motif enriched in ncPC-specific H3K4me3 regions, IRF1 higher in ncPC, IRF/STAT targets more active in ncPC.
+IRF1	TF_IRF1
+tss:IRF1	TF_IRF1_promoter
+# AP-1 family: motifs enriched in mesPC-specific H3K4me3 regions (vs ncPC and vs Mesoderm).
+JUN	TF_AP1_JUN
+JUNB	TF_AP1_JUNB
+JUND	TF_AP1_JUND
+FOS	TF_AP1_FOS
+FOSB	TF_AP1_FOSB
+FOSL1	TF_AP1_FOSL1
+FOSL2	TF_AP1_FOSL2
+ATF3	TF_AP1_ATF3
+BATF	TF_AP1_BATF

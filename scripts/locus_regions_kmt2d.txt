@@ -1,0 +1,56 @@
+# Regions for 07_locus_plots.py (see locus_regions.txt for the format).
+# Chromatin-supported ontogeny-specific genes that also change in KMT2D KO10.4 (list from Sandeep, 2026-12-03).
+# Each gene twice: whole gene +/- 20 kb, and promoter zoom (MANE TSS +/- 10 kb).
+# ncPC-specific, higher in WT than KMT2D KO (WTvKO up)
+ZP1	ncPC_WT-gt-KO_ZP1
+tss:ZP1	ncPC_WT-gt-KO_ZP1_promoter
+ITGA10	ncPC_WT-gt-KO_ITGA10
+tss:ITGA10	ncPC_WT-gt-KO_ITGA10_promoter
+ABCA4	ncPC_WT-gt-KO_ABCA4
+tss:ABCA4	ncPC_WT-gt-KO_ABCA4_promoter
+LRRN3	ncPC_WT-gt-KO_LRRN3
+tss:LRRN3	ncPC_WT-gt-KO_LRRN3_promoter
+GRK5	ncPC_WT-gt-KO_GRK5
+tss:GRK5	ncPC_WT-gt-KO_GRK5_promoter
+SEMA3E	ncPC_WT-gt-KO_SEMA3E
+tss:SEMA3E	ncPC_WT-gt-KO_SEMA3E_promoter
+ZNF528	ncPC_WT-gt-KO_ZNF528
+tss:ZNF528	ncPC_WT-gt-KO_ZNF528_promoter
+RHOJ	ncPC_WT-gt-KO_RHOJ
+tss:RHOJ	ncPC_WT-gt-KO_RHOJ_promoter
+PCDHB5	ncPC_WT-gt-KO_PCDHB5
+tss:PCDHB5	ncPC_WT-gt-KO_PCDHB5_promoter
+ZNF248	ncPC_WT-gt-KO_ZNF248
+tss:ZNF248	ncPC_WT-gt-KO_ZNF248_promoter
+APLN	ncPC_WT-gt-KO_APLN
+tss:APLN	ncPC_WT-gt-KO_APLN_promoter
+COL6A3	ncPC_WT-gt-KO_COL6A3
+tss:COL6A3	ncPC_WT-gt-KO_COL6A3_promoter
+STRA6	ncPC_WT-gt-KO_STRA6
+tss:STRA6	ncPC_WT-gt-KO_STRA6_promoter
+FOXP2	ncPC_WT-gt-KO_FOXP2
+tss:FOXP2	ncPC_WT-gt-KO_FOXP2_promoter
+IFI44	ncPC_WT-gt-KO_IFI44
+tss:IFI44	ncPC_WT-gt-KO_IFI44_promoter
+KIAA1755	ncPC_WT-gt-KO_KIAA1755
+tss:KIAA1755	ncPC_WT-gt-KO_KIAA1755_promoter
+ISLR	ncPC_WT-gt-KO_ISLR
+tss:ISLR	ncPC_WT-gt-KO_ISLR_promoter
+# ncPC-specific, higher in KMT2D KO than WT (KOvWT up)
+VCAM1	ncPC_KO-gt-WT_VCAM1
+tss:VCAM1	ncPC_KO-gt-WT_VCAM1_promoter
+# mesPC-specific, higher in WT than KMT2D KO (WTvKO up)
+SLC30A8	mesPC_WT-gt-KO_SLC30A8
+tss:SLC30A8	mesPC_WT-gt-KO_SLC30A8_promoter
+COLEC10	mesPC_WT-gt-KO_COLEC10
+tss:COLEC10	mesPC_WT-gt-KO_COLEC10_promoter
+SBSPON	mesPC_WT-gt-KO_SBSPON
+tss:SBSPON	mesPC_WT-gt-KO_SBSPON_promoter
+LRRC61	mesPC_WT-gt-KO_LRRC61
+tss:LRRC61	mesPC_WT-gt-KO_LRRC61_promoter
+LRRN4CL	mesPC_WT-gt-KO_LRRN4CL
+tss:LRRN4CL	mesPC_WT-gt-KO_LRRN4CL_promoter
+MFAP5	mesPC_WT-gt-KO_MFAP5
+tss:MFAP5	mesPC_WT-gt-KO_MFAP5_promoter
+TRPA1	mesPC_WT-gt-KO_TRPA1
+tss:TRPA1	mesPC_WT-gt-KO_TRPA1_promoter
