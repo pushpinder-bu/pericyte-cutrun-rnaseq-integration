@@ -1,0 +1,63 @@
+#!/bin/bash -l
+# New NeuralCrest H3K4me3 data (261113_SS14577_fastq) through cutrun-histone v1.1.1, reusing the cache of the
+# Pipeline_v1.1.1 run so nothing already done is redone. Submit FROM the Pipeline_v1.1.1 folder (its work/ and
+# .nextflow/ hold the cache):
+#   cd $BASE/Pipeline_v1.1.1
+#   qsub -v REPO=$PWD/pericyte-cutrun-rnaseq-integration,MODE=separate pericyte-cutrun-rnaseq-integration/pipeline_run/run_neuralcrest_new.qsub
+#
+# MODE=separate (step 1, default): the new H3K4me3 on its own, against the existing NeuralCrest IgG, into
+#     results_NeuralCrest_new/. The IgG row is identical to the earlier run, so its trimming/alignment/filtering come
+#     from the cache: only the new sample is processed. Use it to compare old vs new H3K4me3 before deciding.
+# MODE=merge   (step 2a): the new FASTQs are a top-up of the SAME library -> same sample name as the old H3K4me3,
+#     the pipeline merges the FASTQs. All 12 samples, --outdir results, -resume: only NeuralCrest H3K4me3 and the
+#     steps that use it (peaks, overlaps, promoters, locus plots, MultiQC) rerun.
+# MODE=replace (step 2b): the new FASTQs are a NEW library that replaces the old NeuralCrest H3K4me3. As merge,
+#     but the old NeuralCrest H3K4me3 rows are left out.
+#$ -P crem-bioinfo
+#$ -N nf_neuralcrest_new
+#$ -l h_rt=48:00:00
+#$ -pe omp 1
+#$ -j y
+#$ -cwd
+set -euo pipefail
+REPO=${REPO:-$HOME/pericyte-cutrun-rnaseq-integration}
+MODE=${MODE:-separate}
+BASE=/restricted/projectnb/crem-bioinfo/project_workspace/26_11_02_Sandeep
+FQ_OLD=/restricted/projectnb/crem-transfer/Sandeep_Datashare/261020_SS14577_fastq
+FQ_NEW=/restricted/projectnb/crem-transfer/Sandeep_Datashare/261113_SS14577_fastq
+VERSION=v1.1.1
+[ -d work ] && [ -d .nextflow ] || { echo "Run this from the Pipeline_v1.1.1 folder (needs its work/ and .nextflow/ cache)"; exit 1; }
+
+row() {   # one samplesheet row from an R1 file; $2 = optional new sample name
+    local r1=$1 r2=${1/_R1_001.fastq.gz/_R2_001.fastq.gz} s
+    s=$(basename "$r1"); s=${s#*_}; s=${s%%_SS14577*}
+    echo "${2:-$s},${s%%ptWTC11pt*},${s##*ptWTC11pt},$r1,$r2"
+}
+NEW_R1=$(ls "$FQ_NEW"/*NeuralCrestptWTC11ptH3K4me3*_R1_001.fastq.gz)
+
+case $MODE in
+  separate)
+    SS=samplesheet_NeuralCrest_new.csv; OUT=results_NeuralCrest_new
+    echo "sample,cell_type,mark,fastq_1,fastq_2" > $SS
+    row "$(ls "$FQ_OLD"/*NeuralCrestptWTC11ptIgG*_R1_001.fastq.gz)" >> $SS      # same row as before -> cached
+    for r1 in $NEW_R1; do row "$r1" NeuralCrestptWTC11ptH3K4me3new >> $SS; done
+    EXTRA=() ;;
+  merge|replace)
+    SS=samplesheet_NeuralCrest_$MODE.csv; OUT=results
+    echo "sample,cell_type,mark,fastq_1,fastq_2" > $SS
+    for r1 in $(ls "$FQ_OLD"/*_R1_001.fastq.gz | sort); do
+        [ "$MODE" = replace ] && [[ $(basename "$r1") == *NeuralCrestptWTC11ptH3K4me3_* ]] && continue
+        row "$r1" >> $SS
+    done
+    for r1 in $NEW_R1; do row "$r1" >> $SS; done                                 # same sample name -> merged / replaces
+    EXTRA=(--locus_regions "$REPO/scripts/locus_regions.txt" --locus_rna rna_for_locus_plots.tsv --locus_rna_log2 true) ;;
+  *) echo "MODE must be separate, merge or replace"; exit 1 ;;
+esac
+echo "MODE=$MODE  samplesheet $SS:"; cat $SS
+
+export SINGULARITY_TMPDIR=/restricted/projectnb/crem-bioinfo/$USER/singularity_tmp
+mkdir -p "$SINGULARITY_TMPDIR"
+module load nextflow
+nextflow run pushpinder-bu/cutrun-histone -r $VERSION -profile scc,singularity \
+    --input $SS --outdir $OUT --macs2_gsize hs ${EXTRA[@]+"${EXTRA[@]}"} -resume
+echo "Done. QC: $OUT/qc/QC_summary.tsv  peaks: $OUT/peaks/peak_summary.tsv"
